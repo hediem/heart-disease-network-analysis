@@ -5,6 +5,7 @@ import networkx as nx
 import matplotlib.pyplot as plt
 from itertools import combinations
 from sklearn.preprocessing import MinMaxScaler
+import time
 
 # Function to load dataset
 def load_dataset(file_path):
@@ -72,9 +73,22 @@ def calculate_risk_score(G):
     
     # Get centrality measures
     print("Calculating centrality measures...")
+    
+    start_time = time.time()
+    print("Calculating closeness centrality...")
     closeness_centrality = nx.closeness_centrality(G)
+    print(f"Closeness centrality calculated in {time.time() - start_time:.2f} seconds.")
+    
+    start_time = time.time()
+    print("Calculating betweenness centrality...")
     betweenness_centrality = nx.betweenness_centrality(G)
+    print(f"Betweenness centrality calculated in {time.time() - start_time:.2f} seconds.")
+    
+    start_time = time.time()
+    print("Calculating eigenvector centrality...")
     eigenvector_centrality = nx.eigenvector_centrality(G)
+    print(f"Eigenvector centrality calculated in {time.time() - start_time:.2f} seconds.")
+    
     print("Centrality measures calculated successfully!")
     
     risk_scores = {}
@@ -111,7 +125,7 @@ def draw_graph_with_risk(G, risk_scores):
     color_map = ['red' if G.nodes[node]['HeartDisease'] == 1 else 'blue' for node in G.nodes]
     
     # Node sizes
-    node_size = [G.nodes[node]['RestingBP'] * 3 for node in G.nodes]  # Adjust scaling as necessary
+    node_size = [G.nodes[node]['RestingBP'] * 1.5 for node in G.nodes]  # Adjust scaling as necessary
     
     # Edge colors
     edge_colors = []
@@ -127,11 +141,11 @@ def draw_graph_with_risk(G, risk_scores):
     edge_thickness = []
     for u, v in G.edges():
         if G.nodes[u]['ChestPainType'] == G.nodes[v]['ChestPainType']:
-            edge_thickness.append(3)
+            edge_thickness.append(2)
         else:
-            edge_thickness.append(1)
+            edge_thickness.append(0.5)
     
-    plt.figure(figsize=(20, 20))
+    plt.figure(figsize=(15, 15))
     nx.draw_networkx_nodes(G, pos, node_color=color_map, node_size=node_size, alpha=0.7)
     nx.draw_networkx_edges(G, pos, edge_color=edge_colors, width=edge_thickness, alpha=0.5)
     
