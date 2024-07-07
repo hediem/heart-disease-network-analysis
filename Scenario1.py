@@ -10,7 +10,7 @@ from sklearn.preprocessing import MinMaxScaler
 def load_dataset(file_path):
     print("Loading dataset...")
     df = pd.read_csv(file_path)
-    print("Dataset loaded successfully!")
+    print(f"Dataset loaded successfully! Number of records: {len(df)}")
     return df
 
 # Function to normalize data
@@ -44,6 +44,7 @@ def calculate_edges(data, patient_ids, threshold):
         count += 1
         if count % 1000 == 0:
             print(f"Processed {count}/{len(pairs)} edge combinations... Added {added_edges} edges.")
+    print(f"Total edges added: {added_edges}")
     return edges
 
 # Function to create and populate graph
@@ -56,30 +57,63 @@ def create_graph(df, edges):
         G.add_node(row['ID'], Age=row['Age'], Sex=row['Sex'], ChestPainType=row['ChestPainType'],
                    RestingBP=row['RestingBP'], Cholesterol=row['Cholesterol'], FastingBS=row['FastingBS'],
                    MaxHR=row['MaxHR'], ExerciseAngina=row['ExerciseAngina'], HeartDisease=row['HeartDisease'])
-    print("Nodes added successfully!")
+    print(f"Nodes added successfully! Total nodes: {G.number_of_nodes()}")
     
     print("Adding edges...")
     for edge in edges:
         G.add_edge(edge[0], edge[1], weight=edge[2])
-    print("Edges added successfully!")
+    print(f"Edges added successfully! Total edges: {G.number_of_edges()}")
     
     return G
 
-# Function to set node properties
-def set_node_properties(G):
-    print("Setting node colors...")
-    color_map = ['red' if G.nodes[node]['HeartDisease'] == 1 else 'blue' for node in G.nodes]
-    print("Node colors set successfully!")
+# Function to calculate risk score
+def calculate_risk_score(G):
+    print("Calculating risk scores...")
     
-    print("Setting node sizes...")
-    node_size = [G.nodes[node]['RestingBP'] / 2 for node in G.nodes]  # Adjust scaling as necessary
-    print("Node sizes set successfully!")
+    # Get centrality measures
+    print("Calculating centrality measures...")
+    closeness_centrality = nx.closeness_centrality(G)
+    betweenness_centrality = nx.betweenness_centrality(G)
+    eigenvector_centrality = nx.eigenvector_centrality(G)
+    print("Centrality measures calculated successfully!")
     
-    return color_map, node_size
+    risk_scores = {}
+    
+    for node in G.nodes:
+        if G.nodes[node]['HeartDisease'] == 0:  # Only consider healthy individuals
+            neighbors = list(G.neighbors(node))
+            if not neighbors:
+                continue
+            
+            similarity_scores = []
+            for neighbor in neighbors:
+                if G.nodes[neighbor]['HeartDisease'] == 1:  # Only consider sick neighbors
+                    similarity = 1 / (1 + euclidean_distance(
+                        np.array([G.nodes[node][feat] for feat in ['Age', 'RestingBP', 'Cholesterol', 'MaxHR']]),
+                        np.array([G.nodes[neighbor][feat] for feat in ['Age', 'RestingBP', 'Cholesterol', 'MaxHR']])
+                    ))
+                    similarity_scores.append(similarity)
+            
+            if similarity_scores:
+                avg_similarity = np.mean(similarity_scores)
+                risk_scores[node] = (closeness_centrality[node] + betweenness_centrality[node] + eigenvector_centrality[node]) * avg_similarity
+                print(f"Calculated risk score for node {node}: {risk_scores[node]}")
+    
+    print("Risk scores calculated successfully!")
+    return risk_scores
 
-# Function to set edge properties
-def set_edge_properties(G):
-    print("Setting edge colors...")
+# Function to draw graph with risk scores
+def draw_graph_with_risk(G, risk_scores):
+    print("Drawing the graph with risk scores...")
+    pos = nx.spring_layout(G, seed=42)
+    
+    # Node colors
+    color_map = ['red' if G.nodes[node]['HeartDisease'] == 1 else 'blue' for node in G.nodes]
+    
+    # Node sizes
+    node_size = [G.nodes[node]['RestingBP'] * 3 for node in G.nodes]  # Adjust scaling as necessary
+    
+    # Edge colors
     edge_colors = []
     for u, v in G.edges():
         if G.nodes[u]['HeartDisease'] == 1 and G.nodes[v]['HeartDisease'] == 1:
@@ -88,34 +122,26 @@ def set_edge_properties(G):
             edge_colors.append('green')
         else:
             edge_colors.append('orange')
-    print("Edge colors set successfully!")
     
-    print("Setting edge thicknesses...")
+    # Edge thicknesses
     edge_thickness = []
     for u, v in G.edges():
         if G.nodes[u]['ChestPainType'] == G.nodes[v]['ChestPainType']:
-            edge_thickness.append(3)  # Thicker line for similar ChestPainType
+            edge_thickness.append(3)
         else:
-            edge_thickness.append(1)  # Thinner line for different ChestPainType
-    print("Edge thicknesses set successfully!")
+            edge_thickness.append(1)
     
-    return edge_colors, edge_thickness
-
-# Function to draw graph
-def draw_graph(G, color_map, node_size, edge_colors, edge_thickness, show_labels=False):
-    print("Drawing the graph...")
-    plt.figure(figsize=(20, 20))  # Increased figure size
-    pos = nx.spring_layout(G, seed=42)  # or another layout of your choice
+    plt.figure(figsize=(20, 20))
     nx.draw_networkx_nodes(G, pos, node_color=color_map, node_size=node_size, alpha=0.7)
     nx.draw_networkx_edges(G, pos, edge_color=edge_colors, width=edge_thickness, alpha=0.5)
     
-    if show_labels:
-        print("Adding labels to nodes...")
-        nx.draw_networkx_labels(G, pos, font_size=8)
+    # Add labels
+    for node in G.nodes:
+        if node in risk_scores:
+            nx.draw_networkx_labels(G, pos, labels={node: f"{node}\n{risk_scores[node]:.2f}"}, font_size=8, font_color='black')
     
-    plt.title('Heart Disease Analysis Network')
-    plt.axis('off')  # Turn off axis for better visualization
-    print("Displaying the graph...")
+    plt.title('Heart Disease Analysis Network with Risk Scores')
+    plt.axis('off')
     plt.show()
     print("Graph displayed successfully!")
 
@@ -136,12 +162,11 @@ def main():
     # Create and populate graph
     G = create_graph(df, edges)
     
-    # Set properties
-    color_map, node_size = set_node_properties(G)
-    edge_colors, edge_thickness = set_edge_properties(G)
+    # Calculate risk scores
+    risk_scores = calculate_risk_score(G)
     
-    # Draw graph
-    draw_graph(G, color_map, node_size, edge_colors, edge_thickness, show_labels=False)
+    # Draw graph with risk scores
+    draw_graph_with_risk(G, risk_scores)
 
 if __name__ == "__main__":
     main()
