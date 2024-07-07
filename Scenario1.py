@@ -1,4 +1,5 @@
 # Import necessary libraries
+import pickle
 import pandas as pd
 import numpy as np
 import networkx as nx
@@ -8,45 +9,67 @@ from sklearn.preprocessing import MinMaxScaler
 import time
 
 # Function to load dataset
-def load_dataset(file_path):
-    print("Loading dataset...")
-    df = pd.read_csv(file_path)
-    print(f"Dataset loaded successfully! Number of records: {len(df)}")
+def load_dataset(file_path, cache_path='cached_dataset.pkl'):
+    try:
+        print("Loading cached dataset...")
+        df = pd.read_pickle(cache_path)
+        print("Cached dataset loaded successfully!")
+    except FileNotFoundError:
+        print("Cached dataset not found. Loading dataset from CSV...")
+        df = pd.read_csv(file_path)
+        df.to_pickle(cache_path)
+        print(f"Dataset loaded and cached successfully! Number of records: {len(df)}")
     return df
 
 # Function to normalize data
-def normalize_data(df, features):
-    print("Normalizing data...")
-    scaler = MinMaxScaler()
-    data = scaler.fit_transform(df[features])
-    print("Data normalization complete!")
+def normalize_data(df, features, cache_path='cached_normalized_data.npy'):
+    try:
+        print("Loading cached normalized data...")
+        data = np.load(cache_path)
+        print("Cached normalized data loaded successfully!")
+    except FileNotFoundError:
+        print("Cached normalized data not found. Normalizing data...")
+        scaler = MinMaxScaler()
+        data = scaler.fit_transform(df[features])
+        np.save(cache_path, data)
+        print("Data normalization complete and cached successfully!")
     return data
+
 
 # Function to calculate Euclidean distance
 def euclidean_distance(a, b):
     return np.linalg.norm(a - b)
 
 # Function to calculate pairwise distances and apply threshold
-def calculate_edges(data, patient_ids, threshold):
-    print("Calculating pairwise Euclidean distances...")
-    distances = np.linalg.norm(data[:, np.newaxis] - data, axis=2)
-    pairs = list(combinations(range(len(data)), 2))
-    
-    print(f"Threshold (5th percentile): {threshold}")
-    
-    edges = []
-    count = 0
-    added_edges = 0
-    for (i, j) in pairs:
-        distance = distances[i, j]
-        if distance < threshold:
-            edges.append((patient_ids[i], patient_ids[j], distance))
-            added_edges += 1
-        count += 1
-        if count % 1000 == 0:
-            print(f"Processed {count}/{len(pairs)} edge combinations... Added {added_edges} edges.")
-    print(f"Total edges added: {added_edges}")
+def calculate_edges(data, patient_ids, threshold, cache_path='cached_edges.pkl'):
+    try:
+        print("Loading cached edges...")
+        with open(cache_path, 'rb') as f:
+            edges = pickle.load(f)
+        print(f"Cached edges loaded successfully! Total edges: {len(edges)}")
+    except FileNotFoundError:
+        print("Cached edges not found. Calculating pairwise Euclidean distances...")
+        distances = np.linalg.norm(data[:, np.newaxis] - data, axis=2)
+        pairs = list(combinations(range(len(data)), 2))
+        
+        print(f"Threshold (5th percentile): {threshold}")
+        
+        edges = []
+        count = 0
+        added_edges = 0
+        for (i, j) in pairs:
+            distance = distances[i, j]
+            if distance < threshold:
+                edges.append((patient_ids[i], patient_ids[j], distance))
+                added_edges += 1
+            count += 1
+            if count % 1000 == 0:
+                print(f"Processed {count}/{len(pairs)} edge combinations... Added {added_edges} edges.")
+        with open(cache_path, 'wb') as f:
+            pickle.dump(edges, f)
+        print(f"Total edges added: {added_edges} and cached successfully!")
     return edges
+
 
 # Function to create and populate graph
 def create_graph(df, edges):
@@ -68,30 +91,38 @@ def create_graph(df, edges):
     return G
 
 # Function to calculate risk score
-def calculate_risk_score(G):
-    print("Calculating risk scores...")
-    
-    # Get centrality measures
-    print("Calculating centrality measures...")
-    
-    start_time = time.time()
-    print("Calculating closeness centrality...")
-    closeness_centrality = nx.closeness_centrality(G)
-    print(f"Closeness centrality calculated in {time.time() - start_time:.2f} seconds.")
-    
-    start_time = time.time()
-    print("Calculating betweenness centrality...")
-    betweenness_centrality = nx.betweenness_centrality(G)
-    print(f"Betweenness centrality calculated in {time.time() - start_time:.2f} seconds.")
-    
-    start_time = time.time()
-    print("Calculating eigenvector centrality...")
-    eigenvector_centrality = nx.eigenvector_centrality(G)
-    print(f"Eigenvector centrality calculated in {time.time() - start_time:.2f} seconds.")
-    
-    print("Centrality measures calculated successfully!")
+def calculate_risk_score(G, cache_path='cached_centralities.pkl'):
+    try:
+        print("Loading cached centrality measures...")
+        with open(cache_path, 'rb') as f:
+            centralities = pickle.load(f)
+        print("Cached centrality measures loaded successfully!")
+    except FileNotFoundError:
+        print("Cached centrality measures not found. Calculating centrality measures...")
+        centralities = {}
+        start_time = time.time()
+        print("Calculating closeness centrality...")
+        centralities['closeness'] = nx.closeness_centrality(G)
+        print(f"Closeness centrality calculated in {time.time() - start_time:.2f} seconds.")
+        
+        start_time = time.time()
+        print("Calculating betweenness centrality...")
+        centralities['betweenness'] = nx.betweenness_centrality(G)
+        print(f"Betweenness centrality calculated in {time.time() - start_time:.2f} seconds.")
+        
+        start_time = time.time()
+        print("Calculating eigenvector centrality...")
+        centralities['eigenvector'] = nx.eigenvector_centrality(G)
+        print(f"Eigenvector centrality calculated in {time.time() - start_time:.2f} seconds.")
+        
+        with open(cache_path, 'wb') as f:
+            pickle.dump(centralities, f)
+        print("Centrality measures calculated and cached successfully!")
     
     risk_scores = {}
+    closeness_centrality = centralities['closeness']
+    betweenness_centrality = centralities['betweenness']
+    eigenvector_centrality = centralities['eigenvector']
     
     for node in G.nodes:
         if G.nodes[node]['HeartDisease'] == 0:  # Only consider healthy individuals
@@ -115,6 +146,7 @@ def calculate_risk_score(G):
     
     print("Risk scores calculated successfully!")
     return risk_scores
+
 
 # Function to draw graph with risk scores
 def draw_graph_with_risk(G, risk_scores):
@@ -184,3 +216,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

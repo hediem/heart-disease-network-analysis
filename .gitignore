@@ -3,4 +3,6 @@
 /pyvenv.cfg
 /Scripts
 /share
-heart_disease_data.csv
+*.csv
+*.npy
+*.pkl
