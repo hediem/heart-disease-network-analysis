@@ -3,6 +3,7 @@
 /pyvenv.cfg
 /Scripts
 /share
+/components
 *.csv
 *.npy
 *.pkl
