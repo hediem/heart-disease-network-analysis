@@ -202,7 +202,8 @@ def calculate_risk_score(G, risk_threshold=0.1):
                 # Calculate weight based on the percentage of healthy and sick neighbors
                 total_neighbors = healthy_count + sick_count
                 if total_neighbors > 0:
-                    weight = (healthy_count / total_neighbors) * 100 + (sick_count / total_neighbors) * -100
+                    weight = ((healthy_count / total_neighbors) * 1 + (sick_count / total_neighbors) * -1) * 100
+                    # print("weight",weight)
                     # risk_scores[node] = (closeness_centrality[node] + betweenness_centrality[node] + eigenvector_centrality[node]) * avg_similarity * weight
                     risk_scores[node] = avg_similarity * weight
                     print(f"Calculated risk score for node {node}: {risk_scores[node]}")
@@ -216,11 +217,22 @@ def calculate_risk_score(G, risk_threshold=0.1):
 
     return risk_scores, high_risk_individuals_sorted
 
-def draw_graph_with_risk(G, risk_scores, high_risk_individuals):
+def draw_graph_with_risk(G, risk_scores, high_risk_individuals, pos_cache_path='cached_positions.pkl'):
     start_time = time.time()
     print("Drawing the graph with risk scores...")
     plt.figure(figsize=(15, 15))
-    pos = nx.spring_layout(G)  # or another layout of your choice
+
+    try:
+        print("Loading cached node positions...")
+        with open(pos_cache_path, 'rb') as f:
+            pos = pickle.load(f)
+        print("Cached node positions loaded successfully!")
+    except FileNotFoundError:
+        print("Cached node positions not found. Generating new positions...")
+        pos = nx.spring_layout(G)  # or another layout of your choice
+        with open(pos_cache_path, 'wb') as f:
+            pickle.dump(pos, f)
+        print("Node positions generated and cached successfully!")
 
     color_map = []
     for node in G.nodes:
@@ -238,12 +250,31 @@ def draw_graph_with_risk(G, risk_scores, high_risk_individuals):
     nx.draw_networkx_nodes(G, pos, node_color=color_map, node_size=node_size, alpha=0.7)
     nx.draw_networkx_edges(G, pos, edge_color=edge_colors, width=edge_thickness, alpha=0.5)
 
-    # nx.draw_networkx_labels(G, pos, font_size=8)
-    plt.title('Heart Disease Analysis Network with Risk Scores')
+    # Adding legend
+    legend_elements = [
+        plt.Line2D([0], [0], marker='o', color='w', label='Healthy', markersize=10, markerfacecolor='blue'),
+        plt.Line2D([0], [0], marker='o', color='w', label='Heart Disease', markersize=10, markerfacecolor='purple'),
+        plt.Line2D([0], [0], marker='o', color='w', label='High Risk', markersize=10, markerfacecolor='yellow'),
+        plt.Line2D([0], [0], color='red', lw=2, label='Both Heart Disease'),
+        plt.Line2D([0], [0], color='green', lw=2, label='Both Healthy'),
+        plt.Line2D([0], [0], color='orange', lw=2, label='Mixed'),
+    ]
+    plt.legend(handles=legend_elements, loc='best')
+
+    # Adding graph information
+    num_nodes = G.number_of_nodes()
+    num_edges = G.number_of_edges()
+    plt.title('Heart Disease Analysis Network with Risk Scores\n'
+              f'Number of nodes: {num_nodes}, Number of edges: {num_edges}')
+    plt.xlabel('Nodes: blue - Healthy, purple - Heart Disease, yellow - High Risk\n'
+               'Edges: red - Both Heart Disease, green - Both Healthy, orange - Mixed')
+
     plt.show()
     print("Graph displayed successfully!")
     end_time = time.time()
     print(f"Time taken to draw graph: {end_time - start_time:.2f} seconds")
+
+
 
 def main():
     file_path = 'heart_disease_data.csv'
