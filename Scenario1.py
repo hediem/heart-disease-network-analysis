@@ -172,7 +172,7 @@ def calculate_centrality_measures(G, cache_path='cached_centralities.pkl'):
     return centralities
 
 
-def calculate_risk_score(G, centralities, risk_threshold=0.1):
+def calculate_risk_score(G, risk_threshold=0.1):
     start_time = time.time()
     risk_scores = {}
     closeness_centrality = centralities['closeness']
