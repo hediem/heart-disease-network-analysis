@@ -175,9 +175,9 @@ def calculate_centrality_measures(G, cache_path='cached_centralities.pkl'):
 def calculate_risk_score(G, risk_threshold=0.1):
     start_time = time.time()
     risk_scores = {}
-    closeness_centrality = centralities['closeness']
-    betweenness_centrality = centralities['betweenness']
-    eigenvector_centrality = centralities['eigenvector']
+    # closeness_centrality = centralities['closeness']
+    # betweenness_centrality = centralities['betweenness']
+    # eigenvector_centrality = centralities['eigenvector']
 
     print("Calculating risk scores...")
     for node in G.nodes:
