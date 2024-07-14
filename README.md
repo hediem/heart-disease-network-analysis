@@ -1,4 +1,3 @@
-
 # Heart Disease Network Analysis
 
 This project analyzes heart disease data to identify high-risk individuals using network analysis techniques. The main steps involve loading and normalizing the dataset, calculating edges based on Euclidean distance, creating a graph, and visualizing the network with risk scores.
@@ -10,42 +9,44 @@ This project analyzes heart disease data to identify high-risk individuals using
 - [Methodology](#methodology)
 - [Files](#files)
 - [Contributing](#contributing)
-- [License](#license)
 
 ## Installation
 
 1. Clone the repository:
-    ```bash
-    git clone https://github.com/hediem/heart-disease-network-analysis.git
-    cd heart-disease-network-analysis
-    ```
+
+   ```bash
+   git clone https://github.com/hediem/heart-disease-network-analysis.git
+   cd heart-disease-network-analysis
+   ```
 
 2. Create and activate a virtual environment (optional but recommended):
-    ```bash
-    python -m venv venv
-    source venv/bin/activate  # On Windows: venv\Scripts\activate
-    ```
+
+   ```bash
+   python -m venv venv
+   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   ```
 
 3. Install the required packages:
-    ```bash
-    pip install -r requirements.txt
-    ```
+   ```bash
+   pip install -r requirements.txt
+   ```
 
 ## Usage
 
 1. Place your heart disease dataset in the root directory and name it `heart_disease_data.csv`. The dataset should include columns such as `ID`, `Age`, `Sex`, `ChestPainType`, `RestingBP`, `Cholesterol`, `FastingBS`, `MaxHR`, `ExerciseAngina`, and `HeartDisease`.This project dataset was https://www.kaggle.com/datasets/rcratos/heart-disease-data-compiled-from-uci/data
 
 2. Run the analysis:
-    ```bash
-    python main.py
-    ```
+
+   ```bash
+   python main.py
+   ```
 
 3. The script will:
-    - Load and normalize the dataset.
-    - Calculate edges based on Euclidean distances.
-    - Create a network graph.
-    - Calculate risk scores for healthy individuals.
-    - Visualize the network graph with risk scores.
+   - Load and normalize the dataset.
+   - Calculate edges based on Euclidean distances.
+   - Create a network graph.
+   - Calculate risk scores for healthy individuals.
+   - Visualize the network graph with risk scores.
 
 ## Methodology
 
