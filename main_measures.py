@@ -8,7 +8,7 @@ import pickle
 import time
 from networkx.algorithms.community import modularity, greedy_modularity_communities
 
-def load_dataset(file_path, cache_path='cached_dataset_measures.pkl'):
+def load_dataset(file_path, cache_path='cached_dataset_measures_total.pkl'):
     start_time = time.time()
     try:
         print("Loading cached dataset...")
@@ -25,7 +25,7 @@ def load_dataset(file_path, cache_path='cached_dataset_measures.pkl'):
     print(f"Time taken to load dataset: {end_time - start_time:.2f} seconds")
     return df
 
-def normalize_data(df, features, cache_path='cached_normalized_data_measures.pkl'):
+def normalize_data(df, features, cache_path='cached_normalized_data_measures_total.pkl'):
     start_time = time.time()
     try:
         print("Loading cached normalized data...")
@@ -46,7 +46,7 @@ def normalize_data(df, features, cache_path='cached_normalized_data_measures.pkl
 def euclidean_distance(a, b):
     return np.linalg.norm(a - b)
 
-def calculate_edges(data, df, threshold, cache_path='cached_edges_measures.pkl'):
+def calculate_edges(data, df, threshold, cache_path='cached_edges_measures_total.pkl'):
     start_time = time.time()
     try:
         print("Loading cached edges...")
@@ -118,7 +118,7 @@ def set_edge_properties(G):
     print(f"Time taken to set edge properties: {end_time - start_time:.2f} seconds")
     return edge_colors, edge_thickness
 
-def calculate_centrality_measures(G, cache_path='cached_centralities_measures.pkl'):
+def calculate_centrality_measures(G, cache_path='cached_centralities_measures_total.pkl'):
     start_time = time.time()
     try:
         print("Loading cached centrality measures...")
@@ -156,7 +156,7 @@ def calculate_centrality_measures(G, cache_path='cached_centralities_measures.pk
     print(f"Time taken to calculate centrality measures: {end_time - start_time:.2f} seconds")
     return centralities
 
-def save_to_excel(df, centralities, file_path='heart_disease_centralities.xlsx'):
+def save_to_excel(df, centralities, file_path='heart_disease_centralities_total.xlsx'):
     print("Saving data to Excel...")
     for measure, values in centralities.items():
         df[measure] = df['ID'].map(values)
@@ -165,7 +165,7 @@ def save_to_excel(df, centralities, file_path='heart_disease_centralities.xlsx')
     print(f"Data saved to {file_path} successfully!")
 
 def main():
-    file_path = 'data_70.csv'
+    file_path = 'heart_disease_data.csv'
     features = ['Age', 'RestingBP', 'Cholesterol', 'MaxHR']
 
     df = load_dataset(file_path)

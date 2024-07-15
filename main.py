@@ -6,6 +6,8 @@ from itertools import combinations
 from sklearn.preprocessing import MinMaxScaler
 import pickle
 import time
+from networkx.algorithms.community import modularity, greedy_modularity_communities
+
 
 def load_dataset(file_path, cache_path='cached_dataset.pkl'):
     start_time = time.time()
@@ -117,7 +119,8 @@ def set_edge_properties(G):
     print(f"Time taken to set edge properties: {end_time - start_time:.2f} seconds")
     return edge_colors, edge_thickness
 
-def calculate_centrality_measures(G, cache_path='cached_centralities.pkl'):
+def calculate_centrality_measures(G, cache_path='cached_centralities_measures_30.pkl'):
+    start_time = time.time()
     try:
         print("Loading cached centrality measures...")
         with open(cache_path, 'rb') as f:
@@ -126,49 +129,32 @@ def calculate_centrality_measures(G, cache_path='cached_centralities.pkl'):
     except FileNotFoundError:
         print("Cached centrality measures not found. Calculating centrality measures...")
         centralities = {}
-        start_time = time.time()
 
-        healthy_nodes = [n for n, d in G.nodes(data=True) if d['HeartDisease'] == 0]
-        sick_nodes = [n for n, d in G.nodes(data=True) if d['HeartDisease'] == 1]
+        print("Calculating closeness centrality...")
+        centralities['closeness'] = nx.closeness_centrality(G)
 
-        # Initialize centrality dictionaries for sick nodes
-        centralities['closeness'] = {node: 0 for node in healthy_nodes}
-        centralities['betweenness'] = {node: 0 for node in healthy_nodes}
-        centralities['eigenvector'] = {node: 0 for node in healthy_nodes}
+        print("Calculating betweenness centrality...")
+        centralities['betweenness'] = nx.betweenness_centrality(G)
 
-        print("Calculating centrality measures for each healthy node...")
-        for node in healthy_nodes:
-            subgraph_nodes = sick_nodes + [node]
-            subgraph = G.subgraph(subgraph_nodes)
+        print("Calculating eigenvector centrality...")
+        centralities['eigenvector'] = nx.eigenvector_centrality(G, max_iter=1000)
 
-            if len(subgraph) < 2:
-                print(f"Skipping centrality calculation for node {node} due to insufficient subgraph size.")
-                continue
+        print("Calculating degree centrality...")
+        centralities['degree'] = nx.degree_centrality(G)
 
-            if not nx.is_connected(subgraph):
-                print(f"Skipping centrality calculation for node {node} due to disconnected subgraph.")
-                continue
-
-            try:
-                print(f"Calculating closeness centrality for node {node}...")
-                closeness = nx.closeness_centrality(subgraph)
-                centralities['closeness'][node] = closeness[node]
-
-                print(f"Calculating betweenness centrality for node {node}...")
-                betweenness = nx.betweenness_centrality(subgraph)
-                centralities['betweenness'][node] = betweenness[node]
-
-                print(f"Calculating eigenvector centrality for node {node}...")
-                eigenvector = nx.eigenvector_centrality(subgraph, max_iter=1000)
-                centralities['eigenvector'][node] = eigenvector[node]
-
-            except Exception as e:
-                print(f"Error calculating centrality measures for node {node}: {e}")
+        print("Calculating modularity...")
+        communities = greedy_modularity_communities(G)
+        node_communities = {}
+        for i, community in enumerate(communities):
+            for node in community:
+                node_communities[node] = i
+        centralities['modularity'] = node_communities
 
         with open(cache_path, 'wb') as f:
             pickle.dump(centralities, f)
         print("Centrality measures calculated and cached successfully!")
-
+    end_time = time.time()
+    print(f"Time taken to calculate centrality measures: {end_time - start_time:.2f} seconds")
     return centralities
 
 
@@ -274,10 +260,16 @@ def draw_graph_with_risk(G, risk_scores, high_risk_individuals, pos_cache_path='
     end_time = time.time()
     print(f"Time taken to draw graph: {end_time - start_time:.2f} seconds")
 
+def save_to_excel(df, centralities, file_path='heart_disease_centralities_test30.xlsx'):
+    print("Saving data to Excel...")
+    for measure, values in centralities.items():
+        df[measure] = df['ID'].map(values)
 
+    df.to_excel(file_path, index=False)
+    print(f"Data saved to {file_path} successfully!")
 
 def main():
-    file_path = 'heart_disease_data.csv'
+    file_path = 'data_70.csv'
     features = ['Age', 'RestingBP', 'Cholesterol', 'MaxHR']
 
     df = load_dataset(file_path)
@@ -289,7 +281,8 @@ def main():
 
     G = create_graph(df, edges)
 
-    # centralities = calculate_centrality_measures(G)
+    centralities = calculate_centrality_measures(G)
+    save_to_excel(df, centralities)
     
     risk_threshold = 0.000000000  # Adjust the threshold value as necessary
     # risk_scores, high_risk_individuals = calculate_risk_score(G, centralities, risk_threshold=risk_threshold)
