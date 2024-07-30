@@ -12,6 +12,9 @@ import time
 from networkx.algorithms.community import modularity, greedy_modularity_communities
 import json
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_score, recall_score, f1_score
+from scipy.spatial.distance import pdist
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.ensemble import RandomForestClassifier
 
 def load_dataset(file_path, cache_path='cached_dataset_tree.pkl'):
     start_time = time.time()
@@ -66,10 +69,11 @@ def calculate_edges(data, df, threshold, cache_path='cached_edges_tree.pkl'):
 
         for (i, j) in combinations(range(len(data)), 2):
             distance = euclidean_distance(data[i], data[j])
-            if distance <= threshold:  # Apply threshold
-                # Ensure 'ID' is present in df and correctly indexed
+            weight = 1 / (distance + 1e-5)
+            
+            if weight >= threshold:
                 if 'ID' in df.columns:
-                    edges.append((df.iloc[i]['ID'], df.iloc[j]['ID'], distance))
+                    edges.append((df.iloc[i]['ID'], df.iloc[j]['ID'], weight))
                 else:
                     print("Warning: 'ID' column not found in DataFrame!")
             count += 1
@@ -83,15 +87,15 @@ def calculate_edges(data, df, threshold, cache_path='cached_edges_tree.pkl'):
     print(f"Time taken to calculate edges: {end_time - start_time:.2f} seconds")
     return edges
 
-
 def create_graph(df, edges):
     start_time = time.time()
     print("Creating graph...")
     G = nx.Graph()
-
     print("Adding nodes...")
+    print("df",df)
     for index, row in df.iterrows():
-        G.add_node(row['ID'], Age=row['Age'], Sex=row['Sex'], ChestPainType=row['ChestPainType'],
+        node_id = row['ID']  # Ensure 'ID' is a unique and hashable identifier
+        G.add_node(node_id, Age=row['Age'], Sex=row['Sex'], ChestPainType=row['ChestPainType'],
                    RestingBP=row['RestingBP'], Cholesterol=row['Cholesterol'], FastingBS=row['FastingBS'],
                    MaxHR=row['MaxHR'], ExerciseAngina=row['ExerciseAngina'], HeartDisease=row.get('HeartDisease', None))
     print("Nodes added successfully!")
@@ -104,6 +108,7 @@ def create_graph(df, edges):
     print(f"Time taken to create graph: {end_time - start_time:.2f} seconds")
     return G
 
+
 def set_edge_properties(G):
     start_time = time.time()
     print("Setting edge properties...")
@@ -111,14 +116,20 @@ def set_edge_properties(G):
     edge_colors = []
     edge_thickness = []
     for u, v, data in G.edges(data=True):
-        if G.nodes[u]['HeartDisease'] == 1 and G.nodes[v]['HeartDisease'] == 1:
+        heart_disease_u = G.nodes[u].get('HeartDisease', None)
+        heart_disease_v = G.nodes[v].get('HeartDisease', None)
+        
+        if heart_disease_u == 1 and heart_disease_v == 1:
             edge_colors.append('red')
-        elif G.nodes[u]['HeartDisease'] == 0 and G.nodes[v]['HeartDisease'] == 0:
+        elif heart_disease_u == 0 and heart_disease_v == 0:
             edge_colors.append('green')
         else:
             edge_colors.append('orange')
 
-        if G.nodes[u]['ChestPainType'] == G.nodes[v]['ChestPainType']:
+        chest_pain_type_u = G.nodes[u].get('ChestPainType', None)
+        chest_pain_type_v = G.nodes[v].get('ChestPainType', None)
+        
+        if chest_pain_type_u == chest_pain_type_v:
             edge_thickness.append(2)  # Thicker line for similar ChestPainType
         else:
             edge_thickness.append(1)  # Thinner line for different ChestPainType
@@ -130,14 +141,23 @@ def set_edge_properties(G):
 
 def calculate_centrality_measures(G, cache_path='cached_centralities_measures_tree.pkl'):
     start_time = time.time()
+    top_centrality_nodes = {}
+    centralities = {}
+    
     try:
         print("Loading cached centrality measures...")
         with open(cache_path, 'rb') as f:
             centralities = pickle.load(f)
         print("Cached centrality measures loaded successfully!")
+
+        # Extract top centrality nodes from cached centralities
+        for measure, values in centralities.items():
+            if measure != 'modularity':
+                sorted_nodes = sorted(values.items(), key=lambda item: item[1], reverse=True)[:1]
+                top_centrality_nodes[measure] = [node for node, _ in sorted_nodes]
+
     except FileNotFoundError:
         print("Cached centrality measures not found. Calculating centrality measures...")
-        centralities = {}
 
         print("Calculating closeness centrality...")
         centralities['closeness'] = nx.closeness_centrality(G)
@@ -153,18 +173,25 @@ def calculate_centrality_measures(G, cache_path='cached_centralities_measures_tr
 
         print("Calculating modularity...")
         communities = greedy_modularity_communities(G)
-        node_communities = {}
-        for i, community in enumerate(communities):
-            for node in community:
-                node_communities[node] = i
+        node_communities = {node: i for i, community in enumerate(communities) for node in community}
         centralities['modularity'] = node_communities
 
         with open(cache_path, 'wb') as f:
             pickle.dump(centralities, f)
         print("Centrality measures calculated and cached successfully!")
+
+        # Calculate top centrality nodes
+        for measure, values in centralities.items():
+            if measure != 'modularity':
+                sorted_nodes = sorted(values.items(), key=lambda item: item[1], reverse=True)[:1]
+                top_centrality_nodes[measure] = [node for node, _ in sorted_nodes]
+
+    except Exception as e:
+        print(f"An error occurred: {e}")
+
     end_time = time.time()
     print(f"Time taken to calculate centrality measures: {end_time - start_time:.2f} seconds")
-    return centralities
+    return centralities, top_centrality_nodes
 
 def integrate_centrality_measures(df, centralities):
     print("Integrating centrality measures into the dataframe...")
@@ -173,13 +200,13 @@ def integrate_centrality_measures(df, centralities):
     print("Centrality measures integrated successfully!")
     return df
 
-def calculate_risk_score(G, risk_threshold=0.1):
+def calculate_risk_score(G, risk_threshold=0.0):
     start_time = time.time()
     risk_scores = {}
 
     print("Calculating risk scores...")
     for node in G.nodes:
-        if G.nodes[node]['HeartDisease'] == 0:  # Only consider healthy individuals
+        if G.nodes[node].get('HeartDisease') == 0:  # Only consider healthy individuals
             neighbors = list(G.neighbors(node))
             if not neighbors:
                 continue
@@ -188,8 +215,8 @@ def calculate_risk_score(G, risk_threshold=0.1):
             healthy_count = 0
             sick_count = 0
             for neighbor in neighbors:
-                if G.nodes[neighbor]['HeartDisease'] == 1:  # Sick neighbors
-                    similarity = 1 / (1 + G.edges[node, neighbor]['weight']) * 100  # Use the edge weight for similarity
+                if G.nodes[neighbor].get('HeartDisease') == 1:  # Sick neighbors
+                    similarity = G.edges[node, neighbor]['weight']  # Use the edge weight for similarity
                     similarity_scores.append(similarity)
                     sick_count += 1
                 else:  # Healthy neighbors
@@ -197,7 +224,6 @@ def calculate_risk_score(G, risk_threshold=0.1):
 
             if similarity_scores:
                 avg_similarity = np.mean(similarity_scores)
-                # Calculate weight based on the percentage of healthy and sick neighbors
                 total_neighbors = healthy_count + sick_count
                 if total_neighbors > 0:
                     weight = ((healthy_count / total_neighbors) * 1 + (sick_count / total_neighbors) * -1) * 100
@@ -213,9 +239,9 @@ def calculate_risk_score(G, risk_threshold=0.1):
 
     return risk_scores, high_risk_individuals_sorted
 
-def draw_graph_with_risk(G, risk_scores, high_risk_individuals, pos_cache_path='cached_positions_tree.pkl'):
+def draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrality_nodes, pos_cache_path='cached_positions_tree.pkl'):
     start_time = time.time()
-    print("Drawing the graph with risk scores...")
+    print("Drawing the graph with risk scores and centralities...")
     plt.figure(figsize=(15, 15))
 
     try:
@@ -230,25 +256,35 @@ def draw_graph_with_risk(G, risk_scores, high_risk_individuals, pos_cache_path='
             pickle.dump(pos, f)
         print("Node positions calculated and cached successfully!")
 
-    # Extract node IDs from high_risk_individuals
     high_risk_node_ids = {node for node, _ in high_risk_individuals}
 
     node_colors = []
     for node in G.nodes:
-        if G.nodes[node]['HeartDisease'] == 1:
-            node_colors.append('purple')  # Sick
+        heart_disease_status = G.nodes[node].get('HeartDisease', None)
+        if heart_disease_status == 1:
+            node_colors.append('purple')
         elif node in high_risk_node_ids:
-            node_colors.append('yellow')  # High-risk
+            node_colors.append('yellow')
         else:
-            node_colors.append('blue')  # Healthy
+            node_colors.append('blue')
 
-    node_size = [G.nodes[node]['RestingBP'] for node in G.nodes]  # Adjust scaling as necessary
+    # Focus only on top closeness centrality nodes
+    # top_nodes = set(top_centrality_nodes.get('betweenness', []))
+    
+    # node_size = [G.nodes[node].get('RestingBP', 10) if node not in top_nodes else G.nodes[node].get('RestingBP', 10) * 50 for node in G.nodes]
+    node_size = [G.nodes[node].get('RestingBP', 10) for node in G.nodes]
+    
     edge_colors, edge_thickness = set_edge_properties(G)
 
     nx.draw_networkx_nodes(G, pos, node_color=node_colors, node_size=node_size, alpha=0.7)
     nx.draw_networkx_edges(G, pos, edge_color=edge_colors, width=edge_thickness, alpha=0.5)
 
-    # Adding legend
+    # Create labels only for top centrality nodes
+    # labels = {node: f"high betweenness" for node in top_nodes}
+    labels = {node: ""}
+    # nx.draw_networkx_labels(G, pos, labels, font_size=12, font_color='black')
+    nx.draw_networkx_labels(G, pos,labels, font_size=12, font_color='black')
+
     legend_elements = [
         plt.Line2D([0], [0], marker='o', color='w', label='Healthy', markersize=10, markerfacecolor='blue'),
         plt.Line2D([0], [0], marker='o', color='w', label='Heart Disease', markersize=10, markerfacecolor='purple'),
@@ -259,10 +295,9 @@ def draw_graph_with_risk(G, risk_scores, high_risk_individuals, pos_cache_path='
     ]
     plt.legend(handles=legend_elements, loc='best')
 
-    # Adding graph information
     num_nodes = G.number_of_nodes()
     num_edges = G.number_of_edges()
-    plt.title('Heart Disease Analysis Network with Risk Scores\n'
+    plt.title('Heart Disease Analysis Network with Risk Scores and Closeness Centrality\n'
               f'Number of nodes: {num_nodes}, Number of edges: {num_edges}')
     plt.xlabel('Nodes: blue - Healthy, purple - Heart Disease, yellow - High Risk\n'
                'Edges: red - Both Heart Disease, green - Both Healthy, orange - Mixed')
@@ -272,50 +307,50 @@ def draw_graph_with_risk(G, risk_scores, high_risk_individuals, pos_cache_path='
     end_time = time.time()
     print(f"Time taken to draw graph: {end_time - start_time:.2f} seconds")
 
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_score, recall_score, f1_score
-
-def train_and_predict_heart_disease(df, features, target, test_size=0.3, random_state=42):
+def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=42):
     print("Splitting the data into train and test sets...")
     X_train, X_test, y_train, y_test = train_test_split(df[features], df[target], test_size=test_size, random_state=random_state)
-
-    print("Training the decision tree model...")
-    model = DecisionTreeClassifier(random_state=random_state)
-    model.fit(X_train, y_train)
-
-    print("Predicting heart disease for the test set...")
-    y_pred = model.predict(X_test)
-
-    print("Evaluating the model...")
-    accuracy = accuracy_score(y_test, y_pred)
-    precision = precision_score(y_test, y_pred)
-    recall = recall_score(y_test, y_pred)
-    f1 = f1_score(y_test, y_pred)
-    class_report = classification_report(y_test, y_pred)
-    conf_matrix = confusion_matrix(y_test, y_pred)
-
-    print("Accuracy:", accuracy)
-    print("Precision:", precision)
-    print("Recall:", recall)
-    print("F1 Score:", f1)
-    print("Classification Report:\n", class_report)
-    print("Confusion Matrix:\n", conf_matrix)
-
-    X_test['HeartDisease'] = y_pred
-    X_train['HeartDisease'] = y_train
-
-    metrics = {
-        'Accuracy': accuracy,
-        'Precision': precision,
-        'Recall': recall,
-        'F1 Score': f1,
-        'Classification Report': class_report,
-        'Confusion Matrix': str(conf_matrix)  # Convert the confusion matrix to a string
+    
+    models = {
+        'Decision Tree': DecisionTreeClassifier(random_state=random_state),
+        'k-NN': KNeighborsClassifier(),
+        'Random Forest': RandomForestClassifier(random_state=random_state)
     }
+    
+    metrics = {}
+    confusion_matrices = {}
 
-    return pd.concat([X_train, X_test], axis=0), metrics
+    for model_name, model in models.items():
+        print(f"Training the {model_name} model...")
+        model.fit(X_train, y_train)
+        
+        print(f"Predicting heart disease for the test set with {model_name}...")
+        y_pred = model.predict(X_test)
+        
+        accuracy = accuracy_score(y_test, y_pred)
+        precision = precision_score(y_test, y_pred)
+        recall = recall_score(y_test, y_pred)
+        f1 = f1_score(y_test, y_pred)
+        class_report = classification_report(y_test, y_pred)
+        conf_matrix = confusion_matrix(y_test, y_pred)
+        
+        metrics[model_name] = {
+            'Accuracy': accuracy,
+            'Precision': precision,
+            'Recall': recall,
+            'F1 Score': f1,
+            'Classification Report': class_report
+        }
+        
+        confusion_matrices[model_name] = conf_matrix
+        
+        print(f"{model_name} - Accuracy: {accuracy}, Precision: {precision}, Recall: {recall}, F1 Score: {f1}")
+        print(f"{model_name} - Classification Report:\n{class_report}")
+        print(f"{model_name} - Confusion Matrix:\n{conf_matrix}\n")
+    
+    return metrics, confusion_matrices
 
-
-def export_analysis(df, G, metrics, centralities, risk_scores, high_risk_individuals, export_path='heart_disease_analysis.xlsx'):
+def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_scores, high_risk_individuals, export_path='heart_disease_analysis.xlsx'):
     print("Exporting detailed analysis...")
 
     # Create a Pandas Excel writer using XlsxWriter as the engine.
@@ -352,10 +387,13 @@ def export_analysis(df, G, metrics, centralities, risk_scores, high_risk_individ
     high_risk_df.to_excel(writer, sheet_name='High Risk Individuals', index=False)
 
     # Export model metrics
-    metrics_df = pd.DataFrame.from_dict(metrics, orient='index', columns=['Value'])
-    metrics_df.reset_index(inplace=True)
-    metrics_df.rename(columns={'index': 'Metric'}, inplace=True)
-    metrics_df.to_excel(writer, sheet_name='Model Metrics', index=False)
+    metrics_df = pd.DataFrame(metrics).T
+    metrics_df.to_excel(writer, sheet_name='Model Metrics')
+
+    # Export confusion matrices
+    for model_name, matrix in confusion_matrices.items():
+        cm_df = pd.DataFrame(matrix, index=['Actual Negative', 'Actual Positive'], columns=['Predicted Negative', 'Predicted Positive'])
+        cm_df.to_excel(writer, sheet_name=f'Confusion Matrix {model_name}')
 
     # Close the Pandas Excel writer and output the Excel file.
     writer.close()
@@ -367,45 +405,42 @@ def main():
     target = 'HeartDisease'
     export_path = 'heart_disease_analysis.xlsx'
 
+    # Load and clean dataset
     df = load_dataset(file_path)
+    
+    # Remove unnamed columns if present
+    df = df.loc[:, ~df.columns.str.contains('^Unnamed')]
+
+    # Handle duplicate 'ID' columns, assuming the first 'ID' column is the correct one
+    df = df.loc[:, ~df.columns.duplicated()]
+    
     data = normalize_data(df, features)
 
-    # Step to calculate the graph and centrality measures before splitting the data
-    threshold = np.percentile(np.linalg.norm(data[:, np.newaxis] - data, axis=2), 5)
+    # Calculate pairwise distances and weights
+    pairwise_distances = pdist(data, 'euclidean')
+    weights = 1 / (pairwise_distances + 1e-5)
+
+    # Determine the threshold for the top 5% nearest edges
+    threshold = np.percentile(weights, 95)
+
     edges = calculate_edges(data, df, threshold)
     G = create_graph(df, edges)
 
-    centralities = calculate_centrality_measures(G)
+    centralities, top_centrality_nodes = calculate_centrality_measures(G)
     df = integrate_centrality_measures(df, centralities)
 
     # Add centrality measures to features list
-    centrality_features = ['closeness', 'betweenness', 'eigenvector', 'degree', 'modularity']
-    features.extend(centrality_features)
+    centrality_features = ['closeness', 'betweenness', 'eigenvector', 'degree']
+    features += centrality_features
 
-    df_combined, metrics = train_and_predict_heart_disease(df, features, target)
-    df_combined.reset_index(inplace=True)
-    df_combined.rename(columns={'index': 'ID'}, inplace=True)
+    risk_scores, high_risk_individuals = calculate_risk_score(G)
+    
+    # draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrality_nodes)
 
-    print(f"Metrics: {metrics}")
+    metrics, confusion_matrices = train_and_evaluate_models(df, features, target)
 
-    # Re-create the graph with the combined dataset
-    edges = calculate_edges(data, df_combined, threshold)
-    G = create_graph(df_combined, edges)
-
-    centralities = calculate_centrality_measures(G)
-    df_combined = integrate_centrality_measures(df_combined, centralities)
-
-    risk_scores, high_risk_individuals = calculate_risk_score(G, risk_threshold=0.0)
-
-    print("High-risk individuals (sorted by risk score):")
-    for node, score in high_risk_individuals:
-        print(f"ID: {node}, Risk Score: {score}")
-
-    draw_graph_with_risk(G, risk_scores, high_risk_individuals)
-
-    # Export analysis
-    export_analysis(df_combined, G, metrics, centralities, risk_scores, high_risk_individuals, export_path)
-
-if __name__ == '__main__':
+    export_analysis(df, G, metrics, confusion_matrices, centralities, risk_scores, high_risk_individuals, export_path)
+    
+if __name__ == "__main__":
     main()
 
