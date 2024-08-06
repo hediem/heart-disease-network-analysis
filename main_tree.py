@@ -15,6 +15,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from scipy.spatial.distance import pdist
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.svm import SVC
 
 def load_dataset(file_path, cache_path='cached_dataset_tree.pkl'):
     start_time = time.time()
@@ -307,6 +308,8 @@ def draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrali
     end_time = time.time()
     print(f"Time taken to draw graph: {end_time - start_time:.2f} seconds")
 
+from sklearn.svm import SVC
+
 def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=42):
     print("Splitting the data into train and test sets...")
     X_train, X_test, y_train, y_test = train_test_split(df[features], df[target], test_size=test_size, random_state=random_state)
@@ -314,7 +317,11 @@ def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=
     models = {
         'Decision Tree': DecisionTreeClassifier(random_state=random_state),
         'k-NN': KNeighborsClassifier(),
-        'Random Forest': RandomForestClassifier(random_state=random_state)
+        'Random Forest': RandomForestClassifier(random_state=random_state),
+        'SVM (Linear Kernel)': SVC(kernel='linear', random_state=random_state),
+        'SVM (RBF Kernel)': SVC(kernel='rbf', random_state=random_state),
+        'SVM (Polynomial Kernel)': SVC(kernel='poly', random_state=random_state),
+        'SVM (Sigmoid Kernel)': SVC(kernel='sigmoid', random_state=random_state)
     }
     
     metrics = {}
@@ -393,7 +400,10 @@ def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_score
     # Export confusion matrices
     for model_name, matrix in confusion_matrices.items():
         cm_df = pd.DataFrame(matrix, index=['Actual Negative', 'Actual Positive'], columns=['Predicted Negative', 'Predicted Positive'])
-        cm_df.to_excel(writer, sheet_name=f'Confusion Matrix {model_name}')
+        sheet_name = f'Confusion Matrix {model_name}'
+        if len(sheet_name) > 31:
+            sheet_name = sheet_name[:30]
+            cm_df.to_excel(writer, sheet_name=sheet_name)
 
     # Close the Pandas Excel writer and output the Excel file.
     writer.close()
