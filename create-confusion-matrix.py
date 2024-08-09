@@ -3,7 +3,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 
 # Confusion matrix data
-confusion_matrix = np.array([[310, 101], [41, 431]])
+confusion_matrix = np.array([[306, 105], [44, 428]])
 
 # Labels for the axes
 labels = ['Negative', 'Positive']

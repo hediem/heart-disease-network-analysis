@@ -296,9 +296,8 @@ def draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrali
 
     # Create labels only for top centrality nodes
     # labels = {node: f"high betweenness" for node in top_nodes}
-    labels = {node: ""}
-    # nx.draw_networkx_labels(G, pos, labels, font_size=12, font_color='black')
-    nx.draw_networkx_labels(G, pos,labels, font_size=12, font_color='black')
+    # labels = {node: ""}
+    # nx.draw_networkx_labels(G, pos,labels, font_size=12, font_color='black')
 
     legend_elements = [
         plt.Line2D([0], [0], marker='o', color='w', label='Healthy', markersize=10, markerfacecolor='blue'),
