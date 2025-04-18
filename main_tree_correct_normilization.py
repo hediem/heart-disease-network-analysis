@@ -2,22 +2,31 @@ import time
 import json
 import pickle
 from itertools import combinations
-
+import os
 import numpy as np
 import pandas as pd
 import networkx as nx
 import matplotlib.pyplot as plt
 from scipy.spatial.distance import pdist
-
+import seaborn as sns
 from sklearn.preprocessing import MinMaxScaler
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, GridSearchCV, cross_val_score, StratifiedKFold
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import SVC
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_score, recall_score, f1_score
-
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_score, recall_score, f1_score, roc_auc_score
+from sklearn.model_selection import RandomizedSearchCV
+from sklearn.preprocessing import StandardScaler, RobustScaler, PowerTransformer, OneHotEncoder
+import pickle
+import time
 from networkx.algorithms.community import modularity, greedy_modularity_communities
+from sklearn.pipeline import Pipeline
+import joblib
+import logging
+from sklearn.impute import SimpleImputer
+from sklearn.compose import ColumnTransformer
+from lazypredict.Supervised import LazyClassifier
 
 def load_dataset(file_path, cache_path='cached_dataset_tree2.pkl'):
     start_time = time.time()
@@ -36,35 +45,52 @@ def load_dataset(file_path, cache_path='cached_dataset_tree2.pkl'):
     print(f"Time taken to load dataset: {end_time - start_time:.2f} seconds")
     return df
 
-def normalize_data(df_train, df_test, features, cache_path_train='cached_normalized_train_data_tree2.pkl', cache_path_test='cached_normalized_test_data_tree.pkl'):
+def normalize_data(df_train, df_test, features, cache_path_train='cached_normalized_train_data_tree2.pkl', cache_path_test='cached_normalized_test_data_tree.pkl', scaler_type='standard', scaling_cache=True):
     start_time = time.time()
-    scaler = MinMaxScaler()
-    try:
-        print("Loading cached normalized train data...")
-        with open(cache_path_train, 'rb') as f:
-            data_train = pickle.load(f)
-        print("Cached normalized train data loaded successfully!")
-    except FileNotFoundError:
-        print("Cached normalized train data not found. Normalizing train data...")
-        data_train = scaler.fit_transform(df_train[features].values)
-        with open(cache_path_train, 'wb') as f:
-            pickle.dump(data_train, f)
-        print("Train data normalization complete and cached!")
 
-    try:
-        print("Loading cached normalized test data...")
-        with open(cache_path_test, 'rb') as f:
-            data_test = pickle.load(f)
-        print("Cached normalized test data loaded successfully!")
-    except FileNotFoundError:
-        print("Cached normalized test data not found. Normalizing test data...")
+    # Choose the appropriate scaler based on scaler_type argument
+    if scaler_type == 'standard':
+        scaler = StandardScaler()
+    elif scaler_type == 'robust':
+        scaler = RobustScaler()
+    elif scaler_type == 'power':
+        scaler = PowerTransformer()
+    else:
+        raise ValueError("Invalid scaler type. Use 'standard', 'robust', or 'power'.")
+
+    # Caching and loading preprocessed data
+    if scaling_cache:
+        try:
+            print("Loading cached normalized train data...")
+            with open(cache_path_train, 'rb') as f:
+                data_train = pickle.load(f)
+            print("Cached normalized train data loaded successfully!")
+        except FileNotFoundError:
+            print("Cached normalized train data not found. Normalizing train data...")
+            data_train = scaler.fit_transform(df_train[features].values)
+            with open(cache_path_train, 'wb') as f:
+                pickle.dump(data_train, f)
+            print("Train data normalization complete and cached!")
+
+        try:
+            print("Loading cached normalized test data...")
+            with open(cache_path_test, 'rb') as f:
+                data_test = pickle.load(f)
+            print("Cached normalized test data loaded successfully!")
+        except FileNotFoundError:
+            print("Cached normalized test data not found. Normalizing test data...")
+            data_test = scaler.transform(df_test[features].values)
+            with open(cache_path_test, 'wb') as f:
+                pickle.dump(data_test, f)
+            print("Test data normalization complete and cached!")
+    else:
+        print("Normalizing without caching...")
+        data_train = scaler.fit_transform(df_train[features].values)
         data_test = scaler.transform(df_test[features].values)
-        with open(cache_path_test, 'wb') as f:
-            pickle.dump(data_test, f)
-        print("Test data normalization complete and cached!")
 
     end_time = time.time()
     print(f"Time taken to normalize data: {end_time - start_time:.2f} seconds")
+
     return data_train, data_test
 
 def euclidean_distance(a, b):
@@ -322,11 +348,23 @@ def draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrali
     print(f"Time taken to draw graph: {end_time - start_time:.2f} seconds")
 
 def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=42):
+
+    # #Test Train Split
+    # X_train, X_test, y_train, y_test = train_test_split(df[features], df[target], test_size=0.3, random_state=42)
+
+    # # Initialize LazyClassifier
+    # clf = LazyClassifier(verbose=0,ignore_warnings=True, custom_metric=None)
+
+    # # Train and Test across multiple models
+    # models, predictions = clf.fit(X_train, X_test, y_train, y_test)
+    # print(models)
+
     print("Splitting the data into train and test sets...")
     X_train, X_test, y_train, y_test = train_test_split(df[features], df[target], test_size=test_size, random_state=random_state)
     
     X_train_scaled, X_test_scaled = normalize_data(X_train, X_test, features)
 
+    # Define models
     models = {
         'Decision Tree': DecisionTreeClassifier(random_state=random_state),
         'k-NN': KNeighborsClassifier(),
@@ -336,24 +374,85 @@ def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=
         'SVM (Polynomial Kernel)': SVC(kernel='poly', random_state=random_state),
         'SVM (Sigmoid Kernel)': SVC(kernel='sigmoid', random_state=random_state)
     }
-    
+
+    # Hyperparameters for Grid Search
+    param_grid_dt = {
+        'max_depth': [None, 10, 20, 30],
+        'min_samples_split': [2, 5, 10],
+        'min_samples_leaf': [1, 2, 4],
+        'criterion': ['gini', 'entropy'],  # Try both Gini index and Entropy for splitting.
+        'max_features': ['auto', 'sqrt', None],  # Try limiting the number of features considered for each split.
+        'splitter': ['best', 'random']  # Try random splits as well as optimal splits.
+    }
+
+    param_grid_knn = {
+        'n_neighbors': [3, 5, 7, 9, 11],  # Odd values to avoid ties, explore a range.
+        'weights': ['uniform', 'distance'],  # Distance weights can help with classification.
+        'p': [1, 2],  # 1 = Manhattan distance, 2 = Euclidean distance.
+        'metric': ['minkowski', 'euclidean', 'manhattan'],  # Different distance metrics to try.
+    }
+
+    param_dist_rf = {
+        'n_estimators': np.arange(50, 500, 50),   # More estimators may help for better performance.
+        'max_depth': [10, 20, 30, None],  # Allowing for deeper trees can improve model performance.
+        'min_samples_split': [2, 5, 10],
+        'min_samples_leaf': [1, 2, 4],  # Prevent overfitting by having a minimum number of samples per leaf.
+        'max_features': ['auto', 'sqrt', 'log2', None],  # Limit the number of features considered for splitting.
+        'bootstrap': [True, False]  # Consider both using bootstrap sampling or not.
+    }
+
+    param_dist_svm = {
+        'C': np.logspace(-3, 3, 7),  # Values for C from 0.001 to 1000
+        'gamma': ['scale', 'auto'],
+        'kernel': ['linear', 'rbf', 'poly', 'sigmoid'],
+        'degree': [2, 3],  # Reduced degrees for polynomial kernel
+        'coef0': [0.0, 0.1, 0.5],  # For 'poly' and 'sigmoid' kernels
+    }
+
+    # Store metrics and confusion matrices
     metrics = {}
     confusion_matrices = {}
 
     for model_name, model in models.items():
         print(f"Training the {model_name} model...")
-        model.fit(X_train_scaled, y_train)
         
+        # Perform Grid Search for Random Forest and SVM (only)
+        if model_name == 'Decision Tree':
+            grid_search = GridSearchCV(model, param_grid_dt, cv=5, scoring='accuracy')
+            grid_search.fit(X_train_scaled, y_train)
+            model = grid_search.best_estimator_
+            print(f"Best Parameters for Decision Tree: {grid_search.best_params_}")
+        if model_name == 'k-NN':
+            grid_search = GridSearchCV(model, param_grid_knn, cv=5, scoring='accuracy')
+            grid_search.fit(X_train_scaled, y_train)
+            model = grid_search.best_estimator_
+            print(f"Best Parameters for k-NN: {grid_search.best_params_}")
+        if model_name == 'Random Forest':
+            random_search = RandomizedSearchCV(model, param_dist_rf, n_iter=50, cv=5, scoring='accuracy', random_state=random_state, n_jobs=-1)
+            random_search.fit(X_train_scaled, y_train)
+            model = random_search.best_estimator_
+            print(f"Best Parameters for Random Forest: {random_search.best_params_}")
+        elif model_name.startswith('SVM'):
+            random_search = RandomizedSearchCV(model, param_dist_svm, n_iter=50, cv=5, scoring='accuracy', random_state=random_state, n_jobs=-1)
+            random_search.fit(X_train_scaled, y_train)
+            model = random_search.best_estimator_
+            print(f"Best Parameters for {model_name}: {random_search.best_params_}")
+        
+        # Train the model
+        model.fit(X_train_scaled, y_train)
+
         print(f"Predicting heart disease for the test set with {model_name}...")
         y_pred = model.predict(X_test_scaled)
-        
+
+        # Calculate metrics
         accuracy = accuracy_score(y_test, y_pred)
         precision = precision_score(y_test, y_pred)
         recall = recall_score(y_test, y_pred)
         f1 = f1_score(y_test, y_pred)
         class_report = classification_report(y_test, y_pred)
         conf_matrix = confusion_matrix(y_test, y_pred)
-        
+
+        # Store metrics and confusion matrices
         metrics[model_name] = {
             'Accuracy': accuracy,
             'Precision': precision,
@@ -367,8 +466,13 @@ def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=
         print(f"{model_name} - Accuracy: {accuracy}, Precision: {precision}, Recall: {recall}, F1 Score: {f1}")
         print(f"{model_name} - Classification Report:\n{class_report}")
         print(f"{model_name} - Confusion Matrix:\n{conf_matrix}\n")
-    
+
+        # Cross-validation score (for model evaluation)
+        cv_score = cross_val_score(model, X_train_scaled, y_train, cv=5)
+        print(f"{model_name} - Cross-validation score: {cv_score.mean()}\n")
+
     return metrics, confusion_matrices
+
 
 def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_scores, high_risk_individuals, export_path='heart_disease_analysis.xlsx'):
     print("Exporting detailed analysis...")
@@ -422,11 +526,94 @@ def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_score
     writer.close()
     print(f"Detailed analysis exported to {export_path} successfully!")
 
+# Function to drop unnecessary features
+def drop_unnecessary_features(df, features, target, corr_threshold=0.002, collinearity_threshold=0.9):
+    # Compute correlation matrix
+    corr_matrix = df[features + [target]].corr()
+    
+    # Identify features with low correlation to the target
+    low_corr_features = [col for col in features if abs(corr_matrix[target][col]) < corr_threshold]
+    
+    # Identify collinear features
+    collinear_features = set()
+    for col in features:
+        if col not in collinear_features:
+            correlated_features = corr_matrix.index[(abs(corr_matrix[col]) > collinearity_threshold) & (corr_matrix.index != col)]
+            collinear_features.update(correlated_features)
+    
+    collinear_features = list(collinear_features)
+    
+    # Combine low correlation and collinearity for dropping
+    features_to_drop = set(low_corr_features + collinear_features)
+    retained_features = [col for col in features if col not in features_to_drop]
+    
+    return retained_features, features_to_drop
+
+def visualize_histograms(df, features, export_dir):
+    """
+    Visualize histograms for the specified features and export the plots.
+    """
+    os.makedirs(export_dir, exist_ok=True)  # Ensure the export directory exists
+    for feature in features:
+        plt.figure(figsize=(8, 4))
+        plt.hist(df[feature], bins=30, edgecolor='k')
+        plt.title(f'Histogram of {feature}')
+        plt.xlabel(feature)
+        plt.ylabel('Frequency')
+        plt.savefig(os.path.join(export_dir, f'histogram_{feature}.png'))  # Save plot
+        plt.close()  # Close the figure to free memory
+
+def export_histograms_text(df, features, export_dir):
+    """
+    Export histogram analysis for specified features as text.
+    """
+    os.makedirs(export_dir, exist_ok=True)  # Ensure the export directory exists
+    with open(os.path.join(export_dir, 'histograms_report.txt'), 'w') as file:
+        for feature in features:
+            file.write(f'Histogram analysis for {feature}:\n')
+            
+            # Calculate basic histogram stats
+            hist, bin_edges = np.histogram(df[feature], bins=30)
+            mean = np.mean(df[feature])
+            median = np.median(df[feature])
+            std_dev = np.std(df[feature])
+            
+            file.write(f'  - Mean: {mean}\n')
+            file.write(f'  - Median: {median}\n')
+            file.write(f'  - Standard Deviation: {std_dev}\n')
+            file.write(f'  - Histogram: {hist.tolist()}\n')
+            file.write(f'  - Bin edges: {bin_edges.tolist()}\n\n')
+
+
+# Add the fill_outliers_with_class_mean function
+def fill_zeros_with_class_mean(df, feature, target):
+    """
+    Replace 0 values in a feature with the mean of their respective class.
+    
+    Parameters:
+    - df (DataFrame): The dataset.
+    - feature (str): The feature column to process.
+    - target (str): The target column (class) for grouping.
+    
+    Returns:
+    - DataFrame: The modified DataFrame with 0 values handled.
+    """
+    # Identify rows where the feature is 0
+    zero_values = df[feature] == 0
+
+    # Replace 0 values with the mean of the respective class
+    for class_value in df[target].unique():
+        class_mean = df.loc[df[target] == class_value, feature].mean()
+        df.loc[zero_values & (df[target] == class_value), feature] = class_mean
+
+    return df
+
 def main():
     file_path = 'heart_disease_data.csv'
     features = ['Age', 'Sex', 'ChestPainType', 'RestingBP', 'Cholesterol', 'FastingBS', 'MaxHR', 'ExerciseAngina']
     target = 'HeartDisease'
     export_path = 'heart_disease_analysis.xlsx'
+    export_dir = 'visualizations'  # Directory to save visualizations
 
     # Load and clean dataset
     df = load_dataset(file_path)
@@ -437,11 +624,24 @@ def main():
     # Handle duplicate 'ID' columns, assuming the first 'ID' column is the correct one
     df = df.loc[:, ~df.columns.duplicated()]
 
+    # Handle outliers by filling with class mean
+    df = fill_zeros_with_class_mean(df, 'RestingBP', target)
+    df = fill_zeros_with_class_mean(df, 'Cholesterol', target)
+
+    # Visualize outliers for specific features
+    # outlier_features = features
+    # visualize_histograms(df, outlier_features, export_dir)
+    # export_histograms_text(df, outlier_features, export_dir)
+    # # Drop unnecessary features    
+    # retained_features, dropped_features = drop_unnecessary_features(df, features, target)
+    # print(f"Retained features: {retained_features}")
+    # print(f"Dropped features: {dropped_features}")
+
     # Split the data into train and test sets
     X_train, X_test, y_train, y_test = train_test_split(df[features], df[target], test_size=0.3, random_state=42)
     
     # Normalize the data
-    data_train, data_test = normalize_data(X_train, X_test, features)
+    data_train, data_test = normalize_data(X_train, X_test, features, scaler_type='standard', scaling_cache=True)
 
     # Calculate pairwise distances and weights for train data
     pairwise_distances = pdist(data_train, 'euclidean')
@@ -470,4 +670,3 @@ def main():
     
 if __name__ == "__main__":
     main()
-

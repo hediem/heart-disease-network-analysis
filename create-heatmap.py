@@ -43,6 +43,9 @@ data_preprocessed = pd.DataFrame(data_preprocessed, columns=all_cols)
 # Calculate the correlation matrix
 correlation_matrix = data_preprocessed.corr()
 
+# Save the correlation matrix to a text file
+correlation_matrix.to_csv('correlation_matrix.txt', sep='\t')  # Use '\t' for tab-separated values
+
 # Create the heatmap
 plt.figure(figsize=(12, 10))
 sns.heatmap(correlation_matrix, annot=True, cmap='coolwarm', linewidths=0.5)
