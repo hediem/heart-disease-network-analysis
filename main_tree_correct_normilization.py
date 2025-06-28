@@ -247,7 +247,7 @@ def calculate_risk_score(G, risk_threshold=0.0):
 
     print("Calculating risk scores...")
     for node in G.nodes:
-        if G.nodes[node].get('HeartDisease') == 0:  # Only consider healthy individuals
+        # if G.nodes[node].get('HeartDisease') == 0:  # Only consider healthy individuals
             neighbors = list(G.neighbors(node))
             if not neighbors:
                 continue
@@ -500,11 +500,14 @@ def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_score
             centrality_df.rename(columns={'index': 'ID'}, inplace=True)
             centrality_df.to_excel(writer, sheet_name=f'Centrality_{key}', index=False)
 
-    # Export risk scores
-    risk_scores_df = pd.DataFrame.from_dict(risk_scores, orient='index', columns=['RiskScore'])
-    risk_scores_df.reset_index(inplace=True)
-    risk_scores_df.rename(columns={'index': 'ID'}, inplace=True)
+    # Export risk scores with HeartDisease status
+    risk_scores_data = []
+    for node_id, score in risk_scores.items():
+        heart_disease_status = G.nodes[node_id].get('HeartDisease')
+        risk_scores_data.append({'ID': node_id, 'RiskScore': score, 'HeartDisease': heart_disease_status})
+    risk_scores_df = pd.DataFrame(risk_scores_data)
     risk_scores_df.to_excel(writer, sheet_name='Risk Scores', index=False)
+
 
     # Export high-risk individuals
     high_risk_df = pd.DataFrame(high_risk_individuals, columns=['ID', 'RiskScore'])
@@ -521,6 +524,21 @@ def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_score
         if len(sheet_name) > 31:
             sheet_name = sheet_name[:30]
         cm_df.to_excel(writer, sheet_name=sheet_name)
+
+        # تحلیل درصد بیماران در میان پرریسک‌ها
+    if not risk_scores_df.empty:
+        high_risk_df = risk_scores_df[risk_scores_df['RiskScore'] <= 0]
+        if not high_risk_df.empty:
+            total_high_risk = len(high_risk_df)
+            diseased_high_risk = high_risk_df['HeartDisease'].sum()
+            disease_ratio = diseased_high_risk / total_high_risk * 100
+
+            # ذخیره تحلیل در یک شیت جداگانه
+            summary_df = pd.DataFrame({
+                'Metric': ['Total High Risk', 'Diseased in High Risk', 'Percentage Diseased'],
+                'Value': [total_high_risk, diseased_high_risk, disease_ratio]
+            })
+            summary_df.to_excel(writer, sheet_name='Risk Score Summary', index=False)
 
     # Close the Pandas Excel writer and output the Excel file.
     writer.close()
@@ -612,7 +630,7 @@ def main():
     file_path = 'heart_disease_data.csv'
     features = ['Age', 'Sex', 'ChestPainType', 'RestingBP', 'Cholesterol', 'FastingBS', 'MaxHR', 'ExerciseAngina']
     target = 'HeartDisease'
-    export_path = 'heart_disease_analysis.xlsx'
+    export_path = 'heart_disease_analysis_5%.xlsx'
     export_dir = 'visualizations'  # Directory to save visualizations
 
     # Load and clean dataset
