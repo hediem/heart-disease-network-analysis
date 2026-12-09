@@ -1,32 +1,34 @@
-import time
-import json
-import pickle
-from itertools import combinations
+import argparse
 import os
+import pickle
+import time
+from itertools import combinations
+
+import matplotlib.pyplot as plt
+import networkx as nx
 import numpy as np
 import pandas as pd
-import networkx as nx
-import matplotlib.pyplot as plt
+from networkx.algorithms.community import greedy_modularity_communities
 from scipy.spatial.distance import pdist
-import seaborn as sns
-from sklearn.preprocessing import MinMaxScaler
-from sklearn.model_selection import train_test_split, GridSearchCV, cross_val_score, StratifiedKFold
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.neighbors import KNeighborsClassifier
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+)
+from sklearn.model_selection import (
+    GridSearchCV,
+    RandomizedSearchCV,
+    cross_val_score,
+    train_test_split,
+)
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.preprocessing import PowerTransformer, RobustScaler, StandardScaler
 from sklearn.svm import SVC
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, precision_score, recall_score, f1_score, roc_auc_score
-from sklearn.model_selection import RandomizedSearchCV
-from sklearn.preprocessing import StandardScaler, RobustScaler, PowerTransformer, OneHotEncoder
-import pickle
-import time
-from networkx.algorithms.community import modularity, greedy_modularity_communities
-from sklearn.pipeline import Pipeline
-import joblib
-import logging
-from sklearn.impute import SimpleImputer
-from sklearn.compose import ColumnTransformer
-from lazypredict.Supervised import LazyClassifier
+from sklearn.tree import DecisionTreeClassifier
 
 def load_dataset(file_path, cache_path='cached_dataset_tree2.pkl'):
     start_time = time.time()
@@ -280,7 +282,14 @@ def calculate_risk_score(G, risk_threshold=0.0):
 
     return risk_scores, high_risk_individuals_sorted
 
-def draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrality_nodes, pos_cache_path='cached_positions_tree.pkl'):
+def draw_graph_with_risk_and_centralities(
+    G,
+    high_risk_individuals,
+    top_centrality_nodes,
+    pos_cache_path='cached_positions_tree.pkl',
+    show_plot=True,
+    save_path=None,
+):
     start_time = time.time()
     print("Drawing the graph with risk scores and centralities...")
     plt.figure(figsize=(15, 15))
@@ -342,8 +351,15 @@ def draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrali
     plt.xlabel('Nodes: blue - Healthy, purple - Heart Disease, yellow - High Risk\n'
                'Edges: red - Both Heart Disease, green - Both Healthy, orange - Mixed')
 
-    plt.show()
-    print("Graph displayed successfully!")
+    if save_path:
+        os.makedirs(os.path.dirname(save_path) or '.', exist_ok=True)
+        plt.savefig(save_path, dpi=300, bbox_inches='tight')
+        print(f"Graph saved to {save_path} successfully!")
+    if show_plot:
+        plt.show()
+        print("Graph displayed successfully!")
+    else:
+        plt.close()
     end_time = time.time()
     print(f"Time taken to draw graph: {end_time - start_time:.2f} seconds")
 
@@ -381,7 +397,7 @@ def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=
         'min_samples_split': [2, 5, 10],
         'min_samples_leaf': [1, 2, 4],
         'criterion': ['gini', 'entropy'],  # Try both Gini index and Entropy for splitting.
-        'max_features': ['auto', 'sqrt', None],  # Try limiting the number of features considered for each split.
+        'max_features': ['sqrt', 'log2', None],  # Try limiting the number of features considered for each split.
         'splitter': ['best', 'random']  # Try random splits as well as optimal splits.
     }
 
@@ -397,7 +413,7 @@ def train_and_evaluate_models(df, features, target, test_size=0.3, random_state=
         'max_depth': [10, 20, 30, None],  # Allowing for deeper trees can improve model performance.
         'min_samples_split': [2, 5, 10],
         'min_samples_leaf': [1, 2, 4],  # Prevent overfitting by having a minimum number of samples per leaf.
-        'max_features': ['auto', 'sqrt', 'log2', None],  # Limit the number of features considered for splitting.
+        'max_features': ['sqrt', 'log2', None],  # Limit the number of features considered for splitting.
         'bootstrap': [True, False]  # Consider both using bootstrap sampling or not.
     }
 
@@ -525,7 +541,7 @@ def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_score
             sheet_name = sheet_name[:30]
         cm_df.to_excel(writer, sheet_name=sheet_name)
 
-        # تحلیل درصد بیماران در میان پرریسک‌ها
+    # Analyze percentage of diseased patients among high-risk individuals
     if not risk_scores_df.empty:
         high_risk_df = risk_scores_df[risk_scores_df['RiskScore'] <= 0]
         if not high_risk_df.empty:
@@ -533,7 +549,7 @@ def export_analysis(df, G, metrics, confusion_matrices, centralities, risk_score
             diseased_high_risk = high_risk_df['HeartDisease'].sum()
             disease_ratio = diseased_high_risk / total_high_risk * 100
 
-            # ذخیره تحلیل در یک شیت جداگانه
+            # Save summary analysis in a separate sheet
             summary_df = pd.DataFrame({
                 'Metric': ['Total High Risk', 'Diseased in High Risk', 'Percentage Diseased'],
                 'Value': [total_high_risk, diseased_high_risk, disease_ratio]
@@ -626,12 +642,56 @@ def fill_zeros_with_class_mean(df, feature, target):
 
     return df
 
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description='Heart Disease Prediction Using Patient Similarity Network Analysis and Machine Learning.'
+    )
+    parser.add_argument(
+        '--data',
+        default='heart_disease_data.csv',
+        help='Path to the input CSV dataset (default: heart_disease_data.csv)',
+    )
+    parser.add_argument(
+        '--output',
+        default='heart_disease_analysis.xlsx',
+        help='Path to the exported Excel report (default: heart_disease_analysis.xlsx)',
+    )
+    parser.add_argument(
+        '--scaler',
+        choices=['standard', 'robust', 'power'],
+        default='standard',
+        help='Feature normalization method (default: standard)',
+    )
+    parser.add_argument(
+        '--edge-percentile',
+        type=float,
+        default=95.0,
+        help='Percentile threshold for retaining top similarity edges (default: 95.0 for top 5%%)',
+    )
+    parser.add_argument(
+        '--no-cache',
+        action='store_true',
+        help='Disable normalization pickle caching',
+    )
+    parser.add_argument(
+        '--no-plot',
+        action='store_true',
+        help='Skip displaying the interactive Matplotlib window (useful in headless environments)',
+    )
+    parser.add_argument(
+        '--save-graph',
+        default=None,
+        help='Optional path to save the rendered patient similarity network image (e.g. visualizations/network.png)',
+    )
+    return parser.parse_args()
+
+
 def main():
-    file_path = 'heart_disease_data.csv'
+    args = parse_args()
+    file_path = args.data
     features = ['Age', 'Sex', 'ChestPainType', 'RestingBP', 'Cholesterol', 'FastingBS', 'MaxHR', 'ExerciseAngina']
     target = 'HeartDisease'
-    export_path = 'heart_disease_analysis_5%.xlsx'
-    export_dir = 'visualizations'  # Directory to save visualizations
+    export_path = args.output
 
     # Load and clean dataset
     df = load_dataset(file_path)
@@ -642,31 +702,28 @@ def main():
     # Handle duplicate 'ID' columns, assuming the first 'ID' column is the correct one
     df = df.loc[:, ~df.columns.duplicated()]
 
-    # Handle outliers by filling with class mean
+    # Handle zero outliers by filling with class mean
     df = fill_zeros_with_class_mean(df, 'RestingBP', target)
     df = fill_zeros_with_class_mean(df, 'Cholesterol', target)
-
-    # Visualize outliers for specific features
-    # outlier_features = features
-    # visualize_histograms(df, outlier_features, export_dir)
-    # export_histograms_text(df, outlier_features, export_dir)
-    # # Drop unnecessary features    
-    # retained_features, dropped_features = drop_unnecessary_features(df, features, target)
-    # print(f"Retained features: {retained_features}")
-    # print(f"Dropped features: {dropped_features}")
 
     # Split the data into train and test sets
     X_train, X_test, y_train, y_test = train_test_split(df[features], df[target], test_size=0.3, random_state=42)
     
     # Normalize the data
-    data_train, data_test = normalize_data(X_train, X_test, features, scaler_type='standard', scaling_cache=True)
+    data_train, data_test = normalize_data(
+        X_train,
+        X_test,
+        features,
+        scaler_type=args.scaler,
+        scaling_cache=not args.no_cache,
+    )
 
     # Calculate pairwise distances and weights for train data
     pairwise_distances = pdist(data_train, 'euclidean')
     weights = 1 / (pairwise_distances + 1e-5)
 
-    # Determine the threshold for the top 5% nearest edges
-    threshold = np.percentile(weights, 95)
+    # Determine the threshold for the top similarity edges (default: top 5%)
+    threshold = np.percentile(weights, args.edge_percentile)
 
     edges = calculate_edges(data_train, df.loc[X_train.index], threshold)
     G = create_graph(df.loc[X_train.index], edges)
@@ -680,7 +737,13 @@ def main():
 
     risk_scores, high_risk_individuals = calculate_risk_score(G)
     
-    draw_graph_with_risk_and_centralities(G, high_risk_individuals, top_centrality_nodes)
+    draw_graph_with_risk_and_centralities(
+        G,
+        high_risk_individuals,
+        top_centrality_nodes,
+        show_plot=not args.no_plot,
+        save_path=args.save_graph,
+    )
 
     metrics, confusion_matrices = train_and_evaluate_models(df, features, target)
 

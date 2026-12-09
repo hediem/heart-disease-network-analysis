@@ -1,93 +1,168 @@
-# Heart Disease Network Analysis
+# Heart Disease Prediction Using Network Analysis
 
-This project analyzes heart disease data using network analysis and machine learning techniques. The main steps involve loading, preprocessing, and normalizing the dataset, building a network graph based on patient similarity, calculating network centralities and risk scores, training various classification models to predict heart disease, and evaluating their performance.
+[![Paper DOI](https://img.shields.io/badge/DOI-10.22108%2Fjcs.2025.144741.1161-082630.svg)](https://doi.org/10.22108/jcs.2025.144741.1161)
+[![Journal](https://img.shields.io/badge/Journal-JComSec%20Vol.%2012%2C%20No.%201%20(2025)-1cb9c7.svg)](https://scholar.google.com/citations?view_op=view_citation&hl=en&user=6ilsOpEAAAAJ&citation_for_view=6ilsOpEAAAAJ:u5HHmVD_uO8C)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-## Table of Contents
+Official code repository for the research paper:
 
-- [Installation](#installation)
-- [Usage](#usage)
-- [Methodology](#methodology)
-- [Files](#files)
-- [Contributing](#contributing)
+> **Heart Disease Prediction Using Network Analysis**  
+> **Hedieh Moshtaghi Mohammadzadeh** and **Fatemeh Bagheri**  
+> *Journal of Computing and Security (JComSec)*, Vol. 12, No. 1, pp. 23–34, 2025  
+> 📄 **DOI:** [10.22108/jcs.2025.144741.1161](https://doi.org/10.22108/jcs.2025.144741.1161) · 🎓 [Google Scholar](https://scholar.google.com/citations?view_op=view_citation&hl=en&user=6ilsOpEAAAAJ&citation_for_view=6ilsOpEAAAAJ:u5HHmVD_uO8C)
 
-## Installation
+---
 
-1. Clone the repository:
+## Overview
 
-   ```bash
-   git clone https://github.com/hediem/heart-disease-network-analysis.git
-   cd heart-disease-network-analysis
-   ```
+Cardiovascular diseases remain a leading cause of mortality worldwide, making early and accurate risk prediction critical. This project implements a hybrid prediction framework that combines **complex network analysis (`NetworkX`)** with **machine learning classification models (`scikit-learn`)** on clinical heart disease data:
 
-2. Create and activate a virtual environment (optional but recommended):
+1. **Patient Similarity Network:** Constructs an undirected weighted graph where nodes represent patients and edges capture inverse Euclidean similarity across key clinical attributes (`Age`, `Sex`, `ChestPainType`, `RestingBP`, `Cholesterol`, `FastingBS`, `MaxHR`, `ExerciseAngina`), retaining the top 5% strongest connections.
+2. **Graph & Centrality Feature Engineering:** Computes topological centrality metrics (**Closeness**, **Betweenness**, **Eigenvector**, **Degree**) and greedy modularity communities, then augments the tabular clinical features with these network-derived features.
+3. **Neighbor-Based Risk Scoring:** Computes per-node risk scores based on edge-weighted proximity to diseased vs. healthy neighbors to flag high-risk individuals.
+4. **Hybrid ML Classification & Evaluation:** Trains and tunes **Decision Tree**, **k-NN**, **Random Forest**, and **SVM** (Linear, RBF, Polynomial, Sigmoid) classifiers via Grid/Randomized Search with 5-fold cross-validation, exporting all graph data, centralities, risk scores, metrics, and confusion matrices to Excel.
 
-   ```bash
-   python -m venv venv
-   # On Windows use `venv\Scripts\activate`
-   # On Linux/macOS use `source venv/bin/activate`
-   ```
+```mermaid
+flowchart LR
+    A["UCI Heart Disease Dataset"] --> B["Cleaning & Class-Mean Zero Imputation"]
+    B --> C["Train/Test Split & Feature Scaling"]
+    C --> D["Patient Similarity Graph (Top 5% Edges)"]
+    D --> E["NetworkX Centralities & Risk Scores"]
+    E --> F["Feature Fusion (Clinical + Network)"]
+    F --> G["ML Classifiers (DT, k-NN, RF, SVM)"]
+    G --> H["Excel Report & Graph Visualizations"]
+```
 
-3. Install the required packages:
-   ```bash
-   pip install -r requirements.txt
-   ```
-   _(Ensure `requirements.txt` includes pandas, numpy, networkx, matplotlib, scipy, seaborn, scikit-learn, joblib, openpyxl, xlsxwriter. `lazypredict` is used in commented-out code.)_
+---
 
-## Usage
+## Repository Structure
 
-1. Place your heart disease dataset in the root directory and name it `heart_disease_data.csv`. The dataset should include columns such as `ID`, `Age`, `Sex`, `ChestPainType`, `RestingBP`, `Cholesterol`, `FastingBS`, `MaxHR`, `ExerciseAngina`, and `HeartDisease`. This project used a dataset compiled from UCI, available [here](https://www.kaggle.com/datasets/rcratos/heart-disease-data-compiled-from-uci/data).
+```text
+.
+├── heart_disease_network_analysis.py   # Main end-to-end network + ML pipeline
+├── requirements.txt                    # Python dependencies (UTF-8)
+├── CITATION.cff                        # GitHub citation metadata (JComSec 2025)
+├── LICENSE                             # MIT License
+├── scripts/
+│   ├── baseline_ml_models.py           # Baseline ML models without network features
+│   ├── comparison_correlation_models.py# Correlation-filtered baseline comparison
+│   ├── create_heatmap.py               # Feature correlation heatmap generator
+│   ├── create_scatter_matrix.py        # Pairwise clinical feature scatter plots
+│   └── create_confusion_matrix.py      # Standalone confusion matrix plotter
+├── visualizations/                     # Exploratory feature histograms & reports
+└── archive/                            # Earlier experimental iterations & prototypes
+```
 
-2. Run the analysis script:
+---
 
-   ```bash
-   python main_tree_correct_normilization.py
-   ```
+## Getting Started
 
-3. The script will perform the following actions:
-   - Load the dataset, utilizing caching for speed (`cached_dataset_tree2.pkl`).
-   - Preprocess the data: Remove unnamed columns, handle duplicate IDs, and fill 0 values in `RestingBP` and `Cholesterol` with class means.
-   - Split data into training and testing sets.
-   - Normalize the specified features using `StandardScaler` (configurable to `RobustScaler` or `PowerTransformer`), utilizing caching (`cached_normalized_train_data_tree2.pkl`, `cached_normalized_test_data_tree.pkl`).
-   - Calculate edges for the training data based on Euclidean distances and a percentile threshold (top 5%), utilizing caching (`cached_edges_tree2.pkl`).
-   - Create a network graph using the training data.
-   - Calculate centrality measures (closeness, betweenness, eigenvector, degree, modularity) for the graph nodes, utilizing caching (`cached_centralities_measures_tree2.pkl`).
-   - Integrate centrality measures back into the main DataFrame.
-   - Calculate risk scores for healthy individuals based on their connections to individuals with heart disease.
-   - Visualize the network graph showing node health status, high-risk individuals, and edge properties, saving node positions to cache (`cached_positions_tree.pkl`).
-   - Train and evaluate multiple machine learning models (Decision Tree, k-NN, Random Forest, SVM variants) using the features (including centralities), performing hyperparameter tuning (GridSearchCV/RandomizedSearchCV) and cross-validation.
-   - Export a detailed analysis report including data, graph details, centralities, risk scores, model metrics, and confusion matrices to `heart_disease_analysis.xlsx`.
-   - _Optionally (commented out):_ Visualize feature histograms and export text reports to the `visualizations` directory.
-   - _Optionally (commented out):_ Use `LazyPredict` for a quick comparison of various classifiers.
-   - _Optionally (commented out):_ Perform feature selection based on correlation and collinearity.
+### 1. Clone the Repository
 
-## Methodology
+```bash
+git clone https://github.com/hediem/SNA_Project.git
+cd SNA_Project
+```
 
-1.  **Load & Preprocess Data**: Load from CSV (`heart_disease_data.csv`), use caching. Clean data by removing unnamed/duplicate columns and handling zero values in 'RestingBP' and 'Cholesterol' by imputing with class-specific means.
-2.  **Train/Test Split**: Divide the data for model training and evaluation.
-3.  **Normalization**: Apply scaling (e.g., `StandardScaler`) to the features of training and testing sets, using caching.
-4.  **Edge Calculation**: Compute Euclidean distances between training data points. Create edges for pairs with weights above a threshold (top 5% based on inverse distance), using caching.
-5.  **Graph Creation**: Build a `networkx` graph using the training data nodes and calculated edges.
-6.  **Centrality Measures**: Compute closeness, betweenness, eigenvector, degree, and modularity centralities for the graph nodes, using caching. Add these as features to the DataFrame.
-7.  **Risk Score Calculation**: Assign a risk score to healthy nodes based on the average weight (similarity) of their connections to sick neighbors, weighted by the proportion of healthy vs. sick neighbors.
-8.  **Visualization**: Draw the network graph using a spring layout (positions cached). Color nodes by health status (Healthy, Heart Disease, High Risk). Color edges based on the health status of connected nodes. Node size can represent features like 'RestingBP'.
-9.  **Model Training & Evaluation**: Train Decision Tree, k-NN, Random Forest, and SVM classifiers on the normalized data (including centrality features). Optimize hyperparameters using GridSearch/RandomizedSearch. Evaluate models using accuracy, precision, recall, F1-score, classification reports, confusion matrices, and cross-validation.
-10. **Export Results**: Save the processed data, graph structure, centrality scores, risk scores, model performance metrics, and confusion matrices to an Excel file (`heart_disease_analysis.xlsx`).
+### 2. Set Up a Virtual Environment & Install Dependencies
 
-## Files
+```bash
+python -m venv venv
+# Windows (PowerShell)
+.\venv\Scripts\Activate.ps1
+# Linux / macOS
+source venv/bin/activate
 
-- `main_tree_correct_normilization.py`: Main Python script for the analysis.
-- `heart_disease_data.csv`: Input dataset (user must provide).
-- `requirements.txt`: List of required Python packages.
-- `heart_disease_analysis.xlsx`: Output Excel file containing the detailed analysis results.
-- `visualizations/` (Optional, if uncommented): Directory containing feature histogram plots and reports.
-- Cache files (generated automatically):
-  - `cached_dataset_tree2.pkl`
-  - `cached_normalized_train_data_tree2.pkl`
-  - `cached_normalized_test_data_tree.pkl`
-  - `cached_edges_tree2.pkl`
-  - `cached_centralities_measures_tree2.pkl`
-  - `cached_positions_tree.pkl`
+pip install -r requirements.txt
+```
 
-## Contributing
+### 3. Prepare the Dataset
 
-Contributions are welcome! Please create an issue or submit a pull request for any changes or additions.
+Download the UCI-compiled Heart Disease dataset from [Kaggle (`heart-disease-data-compiled-from-uci`)](https://www.kaggle.com/datasets/rcratos/heart-disease-data-compiled-from-uci/data) and save it in the project root as `heart_disease_data.csv`.
+
+Required columns:
+`ID`, `Age`, `Sex`, `ChestPainType`, `RestingBP`, `Cholesterol`, `FastingBS`, `MaxHR`, `ExerciseAngina`, `HeartDisease`.
+
+### 4. Run the Pipeline
+
+```bash
+python heart_disease_network_analysis.py
+```
+
+#### Optional CLI Arguments
+
+```bash
+# Run headless (no interactive window), save the rendered network graph, and specify output path
+python heart_disease_network_analysis.py \
+  --data heart_disease_data.csv \
+  --output heart_disease_analysis.xlsx \
+  --scaler standard \
+  --edge-percentile 95 \
+  --no-plot \
+  --save-graph visualizations/patient_similarity_network.png
+```
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--data` | `heart_disease_data.csv` | Path to the input CSV dataset |
+| `--output` | `heart_disease_analysis.xlsx` | Path for the exported multi-sheet Excel report |
+| `--scaler` | `standard` | Normalization method: `standard`, `robust`, or `power` |
+| `--edge-percentile` | `95.0` | Similarity weight percentile threshold (`95.0` keeps top 5% edges) |
+| `--no-cache` | `False` | Bypass cached normalized `.pkl` files |
+| `--no-plot` | `False` | Skip interactive Matplotlib pop-up window |
+| `--save-graph` | `None` | Optional file path to save the rendered network graph PNG |
+
+### 5. Run Supporting Baseline / EDA Scripts
+
+```bash
+# Baseline ML classifiers (without network centrality features)
+python scripts/baseline_ml_models.py
+
+# Correlation heatmap & matrix export
+python scripts/create_heatmap.py
+
+# Clinical feature scatter matrix
+python scripts/create_scatter_matrix.py
+```
+
+---
+
+## Outputs
+
+Running `heart_disease_network_analysis.py` produces a multi-sheet Excel workbook (`heart_disease_analysis.xlsx`) containing:
+
+- **Heart Disease Data** — Preprocessed dataset enriched with centrality features
+- **Graph Nodes & Graph Edges** — Patient similarity network node attributes and edge weights
+- **Centrality Sheets** — Per-node `closeness`, `betweenness`, `eigenvector`, `degree`, and `modularity`
+- **Risk Scores & High Risk Individuals** — Calculated neighbor-based risk scores and summary ratio
+- **Model Metrics & Confusion Matrices** — Accuracy, Precision, Recall, F1 Score, Classification Reports, and Confusion Matrices across all 7 tuned classifiers
+
+Exploratory feature distributions generated from the dataset are available in [`visualizations/`](visualizations/).
+
+---
+
+## Citation
+
+If you use this repository or methodology in your research, please cite our paper:
+
+```bibtex
+@article{moshtaghi2025heart,
+  title   = {Heart Disease Prediction Using Network Analysis},
+  author  = {Moshtaghi Mohammadzadeh, Hedieh and Bagheri, Fatemeh},
+  journal = {Journal of Computing and Security},
+  volume  = {12},
+  number  = {1},
+  pages   = {23--34},
+  year    = {2025},
+  doi     = {10.22108/jcs.2025.144741.1161}
+}
+```
+
+You can also use GitHub's **"Cite this repository"** button (powered by [`CITATION.cff`](CITATION.cff)) in the sidebar.
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

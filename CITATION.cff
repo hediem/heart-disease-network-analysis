@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "If you use this code or methodology in your research, please cite the published paper below."
+title: "Heart Disease Prediction Using Network Analysis"
+type: software
+authors:
+  - family-names: "Moshtaghi Mohammadzadeh"
+    given-names: "Hedieh"
+    orcid: "https://orcid.org/0009-0006-6884-7066"
+    affiliation: "Golestan University"
+  - family-names: "Bagheri"
+    given-names: "Fatemeh"
+    affiliation: "Golestan University"
+repository-code: "https://github.com/hediem/SNA_Project"
+license: MIT
+keywords:
+  - heart-disease-prediction
+  - network-analysis
+  - social-network-analysis
+  - machine-learning
+  - networkx
+  - healthcare-ai
+preferred-citation:
+  type: article
+  title: "Heart Disease Prediction Using Network Analysis"
+  authors:
+    - family-names: "Moshtaghi Mohammadzadeh"
+      given-names: "Hedieh"
+      orcid: "https://orcid.org/0009-0006-6884-7066"
+    - family-names: "Bagheri"
+      given-names: "Fatemeh"
+  journal: "Journal of Computing and Security"
+  volume: 12
+  issue: 1
+  start: 23
+  end: 34
+  year: 2025
+  doi: "10.22108/jcs.2025.144741.1161"
+  url: "https://doi.org/10.22108/jcs.2025.144741.1161"

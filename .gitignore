@@ -1,11 +1,29 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
 /Include
 /Lib
-/pyvenv.cfg
 /Scripts
 /share
-/components
+/pyvenv.cfg
+
+# Datasets, caches, and generated reports
 *.csv
 *.npy
 *.pkl
 *.rar
 *.xlsx
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
