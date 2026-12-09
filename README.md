@@ -61,8 +61,8 @@ flowchart LR
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/hediem/SNA_Project.git
-cd SNA_Project
+git clone https://github.com/hediem/heart-disease-network-analysis.git
+cd heart-disease-network-analysis
 ```
 
 ### 2. Set Up a Virtual Environment & Install Dependencies

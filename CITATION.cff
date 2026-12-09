@@ -10,7 +10,7 @@ authors:
   - family-names: "Bagheri"
     given-names: "Fatemeh"
     affiliation: "Golestan University"
-repository-code: "https://github.com/hediem/SNA_Project"
+repository-code: "https://github.com/hediem/heart-disease-network-analysis"
 license: MIT
 keywords:
   - heart-disease-prediction
